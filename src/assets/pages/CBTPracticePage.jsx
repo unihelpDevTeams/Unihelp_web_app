@@ -1,4 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import { InlineMath } from 'react-katex';
+import 'katex/dist/katex.min.css';
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, CheckCircle2, XCircle, Circle,
   Clock3, Flag, Maximize2, Minimize2, Sparkles, Target, Trophy, Zap,
@@ -29,6 +31,11 @@ function shuffle(items) {
     [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
   }
   return result;
+}
+
+function MathValue({ latex, children, className = '' }) {
+  if (!latex) return <span className={className}>{children}</span>;
+  return <span className={`inline-flex min-h-6 items-center overflow-x-auto py-0.5 ${className}`}><InlineMath math={latex} /></span>;
 }
 
 // ---------------------------------------------------------------------------
@@ -319,7 +326,7 @@ const CBTPracticePage = ({ dark = false }) => {
       const data = await getJson(`/api/cbt?${params.toString()}`);
       const formatted = (data?.questions || []).map((question) => ({
         id: question.id, courseTitle: course.title, question: question.prompt,
-        options: question.answers, explanation: question.explanation || '',
+        options: question.answers, explanation: question.explanation || '', containsMath: Boolean(question.containsMath), math: question.math || {},
       }));
       if (!formatted.length) {
         throw new Error('This paper has no valid questions right now. Please try another paper.');
@@ -954,7 +961,10 @@ const CBTPracticePage = ({ dark = false }) => {
                 )}
               </div>
 
-              <div className={`mb-6 rounded-2xl border-l-4 border-indigo-500 px-4 py-3 ${subtleBg}`}><h2 className="text-lg sm:text-xl font-semibold leading-8">{currentQuestion.question}</h2></div>
+              <div className={`mb-6 rounded-2xl border-l-4 border-indigo-500 px-4 py-3 ${subtleBg}`}>
+                <h2 className={`text-lg sm:text-xl font-semibold leading-8 ${currentQuestion.containsMath ? 'font-mono tracking-wide' : ''}`}>{currentQuestion.question}</h2>
+                {currentQuestion.math?.promptLatex ? <div className="mt-3 overflow-x-auto rounded-lg border border-indigo-500/15 bg-indigo-500/5 px-3 py-2 text-lg text-indigo-950 dark:text-indigo-100"><InlineMath math={currentQuestion.math.promptLatex} /></div> : null}
+              </div>
 
               <div className="space-y-3">
                 {currentQuestion.options.map((option, idx) => {
@@ -978,7 +988,7 @@ const CBTPracticePage = ({ dark = false }) => {
                       >
                         {String.fromCharCode(65 + idx)}
                       </span>
-                      <span className="leading-6">{option}</span>
+                      <MathValue latex={currentQuestion.math?.answerLatex?.[idx]} className={`leading-6 ${currentQuestion.containsMath ? 'font-mono tracking-wide' : ''}`}>{option}</MathValue>
                     </button>
                   );
                 })}
@@ -1246,7 +1256,7 @@ const CBTPracticePage = ({ dark = false }) => {
                     )}
                   </div>
 
-                  <h3 className="text-base sm:text-lg font-semibold leading-7 mb-4">{activeReview.q.question}</h3>
+                  <h3 className={`text-base sm:text-lg font-semibold leading-7 mb-4 ${activeReview.q.containsMath ? 'font-mono tracking-wide' : ''}`}>{activeReview.q.question}</h3>
 
                   <div className="space-y-2 mb-4">
                     {activeReview.q.options.map((option, idx) => {
@@ -1266,7 +1276,7 @@ const CBTPracticePage = ({ dark = false }) => {
                           }`}
                         >
                           <span className="mr-3 font-mono font-bold">{String.fromCharCode(65 + idx)}</span>
-                          <span className="leading-6 flex-1">{option}</span>
+                          <MathValue latex={activeReview.q.math?.answerLatex?.[idx]} className="leading-6 flex-1">{option}</MathValue>
                           {isCorrectOpt && <CheckCircle2 size={16} className="text-indigo-500 flex-shrink-0 ml-2" />}
                           {isSelectedOpt && !isCorrectOpt && <XCircle size={16} className="text-rose-500 flex-shrink-0 ml-2" />}
                         </div>

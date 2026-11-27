@@ -7,36 +7,17 @@ import {
   History,
   Computer
 } from 'lucide-react';
+import { getJson, postJson } from '../../services/api';
 
-const COURSES_URL = 'https://taired-cbt.puter.site/api/v1/courses.json';
-const FETCH_TIMEOUT_MS = 15000;
 const COURSES_CACHE_KEY = 'cbt_courses_cache_v1';
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-const QUESTION_BANK_CACHE = new Map();
-
-async function fetchJson(url, { timeout = FETCH_TIMEOUT_MS, signal } = {}) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
-  const abortRequest = () => controller.abort();
-  signal?.addEventListener('abort', abortRequest, { once: true });
-
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error(`Question bank request failed (HTTP ${response.status}).`);
-    return await response.json();
-  } finally {
-    clearTimeout(timeoutId);
-    signal?.removeEventListener('abort', abortRequest);
-  }
-}
 
 function validCourses(courses) {
   return Array.isArray(courses)
     ? courses.filter((course) =>
         course &&
         (typeof course.id === 'string' || typeof course.id === 'number') &&
-        typeof course.title === 'string' &&
-        typeof course.endpoint === 'string'
+        typeof course.title === 'string' && typeof course.code === 'string' &&
+        typeof course.school === 'string' && typeof course.department === 'string'
       )
     : [];
 }
@@ -48,46 +29,6 @@ function shuffle(items) {
     [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
   }
   return result;
-}
-
-function normalizeQuestion(question, index, courseTitle) {
-  if (!question || !String(question.question || '').trim()) return null;
-
-  const fromArray = Array.isArray(question.options);
-  const options = (fromArray
-    ? question.options
-    : LETTERS.map((letter) => question[letter.toLowerCase()]).filter((option) => option != null && option !== '')
-  ).map((option) => String(option).trim());
-  if (options.length < 2 || options.length > LETTERS.length) return null;
-
-  const answer = question.answer ?? question.correct;
-  let correctIndex = -1;
-  if (typeof answer === 'string') {
-    const value = answer.trim();
-    if (/^[A-Fa-f]$/.test(value)) {
-      if (fromArray) {
-        correctIndex = value.toUpperCase().charCodeAt(0) - 65;
-      } else {
-        const correctOption = question[value.toLowerCase()];
-        correctIndex = correctOption == null
-          ? -1
-          : options.findIndex((option) => option === String(correctOption).trim());
-      }
-    } else {
-      correctIndex = options.findIndex((option) => option.toLowerCase() === value.toLowerCase());
-    }
-  }
-
-  if (correctIndex < 0 || correctIndex >= options.length) return null;
-
-  return {
-    id: `Q-${index}-${Math.random().toString(36).slice(2, 8)}`,
-    courseTitle,
-    question: String(question.question).trim(),
-    options,
-    correctIndex,
-    explanation: question.explanation ? String(question.explanation).trim() : 'No explanation available for this question.',
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -130,6 +71,8 @@ const CBTPracticePage = ({ dark = false }) => {
   // stage: 'browse' | 'setup' | 'instructions' | 'exam' | 'results' | 'history'
   const [stage, setStage] = useState('browse');
   const [searchTerm, setSearchTerm] = useState('');
+  const [filters, setFilters] = useState({ school: '', level: '', department: '', difficulty: '' });
+  const [showFilters, setShowFilters] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
   // ---- Setup ------------------------------------------------------------
@@ -159,14 +102,13 @@ const CBTPracticePage = ({ dark = false }) => {
   // ---- Results / review ---------------------------------------------------
   const [reviewFilter, setReviewFilter] = useState('all'); // all | correct | incorrect | skipped
   const [reviewIndex, setReviewIndex] = useState(0);
+  const [submission, setSubmission] = useState(null);
 
   // ---- History -----------------------------------------------------------
   const [history, setHistory] = useState([]);
 
   const timerRef = useRef(null);
   const courseRequestRef = useRef(null);
-  const questionRequestRef = useRef(null);
-  const questionRequestIdRef = useRef(0);
 
   // -------------------------------------------------------------------
   // Load courses
@@ -180,9 +122,12 @@ const CBTPracticePage = ({ dark = false }) => {
     setUsingCachedCourses(false);
 
     try {
-      const data = await fetchJson(COURSES_URL, { signal: controller.signal });
-      const courseList = validCourses(data?.courses);
-      if (data?.status !== 'success' || !courseList.length) {
+      const data = await getJson('/api/cbt/meta');
+      const courseList = validCourses(data?.courses).map((course) => ({
+        ...course,
+        question_count: data?.courseQuestionCounts?.[course.id] || 0,
+      }));
+      if (!data?.success || !courseList.length) {
         throw new Error('Question bank returned an invalid course list.');
       }
 
@@ -216,8 +161,6 @@ const CBTPracticePage = ({ dark = false }) => {
     fetchCourses();
     return () => {
       courseRequestRef.current?.abort();
-      questionRequestRef.current?.abort();
-      questionRequestIdRef.current += 1;
     };
   }, [fetchCourses]);
 
@@ -277,9 +220,20 @@ const CBTPracticePage = ({ dark = false }) => {
   const filteredCourses = useMemo(() => {
     const term = searchTerm.toLowerCase();
     return courses.filter(
-      (c) => c.title.toLowerCase().includes(term) || String(c.id).toLowerCase().includes(term)
+      (c) => (!filters.school || c.school === filters.school) &&
+        (!filters.level || c.level === filters.level) &&
+        (!filters.department || c.department === filters.department) &&
+        (c.title.toLowerCase().includes(term) || c.code.toLowerCase().includes(term) || c.department.toLowerCase().includes(term))
     );
-  }, [courses, searchTerm]);
+  }, [courses, searchTerm, filters]);
+
+  const filterOptions = useMemo(() => ({
+    schools: [...new Set(courses.map((course) => course.school))].sort(),
+    levels: [...new Set(courses.filter((course) => !filters.school || course.school === filters.school).map((course) => course.level))].sort(),
+    departments: [...new Set(courses.filter((course) =>
+      (!filters.school || course.school === filters.school) && (!filters.level || course.level === filters.level)
+    ).map((course) => course.department))].sort(),
+  }), [courses, filters.school, filters.level]);
 
   const currentQuestion = questions[currentIndex] || null;
 
@@ -308,20 +262,25 @@ const CBTPracticePage = ({ dark = false }) => {
   const answeredCount = counts[STATUS.ANSWERED] + counts[STATUS.ANSWERED_MARKED];
   const progressPercent = questions.length ? ((currentIndex + 1) / questions.length) * 100 : 0;
 
-  const score = useMemo(() => {
-    return questions.reduce((acc, q, idx) => (answers[idx] === q.correctIndex ? acc + 1 : acc), 0);
-  }, [questions, answers]);
+  const score = submission?.score ?? 0;
 
   const completionPercent = questions.length ? Math.round((score / questions.length) * 100) : 0;
 
   const reviewList = useMemo(() => {
     return questions.map((q, idx) => {
       const selected = answers[idx];
+      const result = submission?.results?.find((item) => item.questionId === q.id);
       const isSkipped = selected === undefined;
-      const isCorrect = selected === q.correctIndex;
-      return { q, idx, selected, isSkipped, isCorrect };
+      return {
+        q: { ...q, explanation: result?.explanation || '' },
+        idx,
+        selected,
+        isSkipped,
+        isCorrect: Boolean(result?.isCorrect),
+        correctIndex: result?.correctIndex,
+      };
     });
-  }, [questions, answers]);
+  }, [questions, answers, submission]);
 
   const filteredReviewList = useMemo(() => {
     if (reviewFilter === 'correct') return reviewList.filter((r) => r.isCorrect);
@@ -350,34 +309,18 @@ const CBTPracticePage = ({ dark = false }) => {
   const startExam = async () => {
     const course = courses.find((c) => c.id === setupCourse);
     if (!course) return;
-    const requestId = questionRequestIdRef.current + 1;
-    questionRequestIdRef.current = requestId;
-    questionRequestRef.current?.abort();
-    const controller = new AbortController();
-    questionRequestRef.current = controller;
     setLoadingQuestions(true);
     setQuestionLoadError('');
     setStartedAt(null);
     setTimeLeft(0);
     setStage('exam');
     try {
-      let bank = QUESTION_BANK_CACHE.get(course.id);
-      if (!bank) {
-        const data = await fetchJson(course.endpoint, { signal: controller.signal });
-        if (data?.status !== 'success' || !Array.isArray(data.data)) {
-          throw new Error('Question bank returned an invalid paper.');
-        }
-        bank = data.data;
-        QUESTION_BANK_CACHE.set(course.id, bank);
-      }
-
-      if (requestId !== questionRequestIdRef.current) return;
-      const formatted = [];
-      for (const [index, question] of shuffle(bank).entries()) {
-        const normalized = normalizeQuestion(question, index + 1, course.title);
-        if (normalized) formatted.push(normalized);
-        if (formatted.length >= numQuestions) break;
-      }
+      const params = new URLSearchParams({ school: course.school, level: course.level, department: course.department, course: course.code, limit: String(numQuestions), shuffle: 'true', ...(filters.difficulty ? { difficulty: filters.difficulty } : {}) });
+      const data = await getJson(`/api/cbt?${params.toString()}`);
+      const formatted = (data?.questions || []).map((question) => ({
+        id: question.id, courseTitle: course.title, question: question.prompt,
+        options: question.answers, explanation: question.explanation || '',
+      }));
       if (!formatted.length) {
         throw new Error('This paper has no valid questions right now. Please try another paper.');
       }
@@ -393,14 +336,11 @@ const CBTPracticePage = ({ dark = false }) => {
       setTimeLeft(seconds);
       setStartedAt(Date.now());
     } catch (error) {
-      if (requestId !== questionRequestIdRef.current) return;
-      if (!controller.signal.aborted) {
-        console.error('Error fetching CBT questions:', error);
-        setQuestionLoadError(error?.message || 'Could not load this paper. Check your connection and try again.');
-      }
+      console.error('Error fetching CBT questions:', error);
+      setQuestionLoadError(error?.message || 'Could not load this paper. Check your connection and try again.');
       setStage('setup');
     } finally {
-      if (requestId === questionRequestIdRef.current) setLoadingQuestions(false);
+      setLoadingQuestions(false);
     }
   };
 
@@ -436,25 +376,34 @@ const CBTPracticePage = ({ dark = false }) => {
     if (currentIndex > 0) goToQuestion(currentIndex - 1);
   };
 
-  const finishExam = () => {
+  const finishExam = async () => {
     clearInterval(timerRef.current);
+    try {
+      const result = await postJson('/api/cbt/submit', {
+        answers: questions.map((question, index) => ({
+          questionId: question.id,
+          selectedIndex: answers[index] ?? null,
+        })),
+      });
+      if (!result?.success) throw new Error('The exam could not be marked.');
+      setSubmission(result);
+      const savedHistory = JSON.parse(localStorage.getItem('cbt_history')) || [];
+      savedHistory.unshift({
+        courseTitle: activeCourse?.title,
+        score: result.score,
+        totalQuestions: result.total,
+        date: new Date().toISOString(),
+      });
+      localStorage.setItem('cbt_history', JSON.stringify(savedHistory.slice(0, 50)));
+    } catch (error) {
+      setQuestionLoadError(error?.message || 'Unable to submit this exam. Please try again.');
+      setStage('exam');
+      return;
+    }
     setSubmittedAt(Date.now());
     setStage('results');
     setReviewFilter('all');
     setReviewIndex(0);
-    try {
-      const savedHistory = JSON.parse(localStorage.getItem('cbt_history')) || [];
-      const result = {
-        courseTitle: activeCourse?.title,
-        score,
-        totalQuestions: questions.length,
-        date: new Date().toISOString(),
-      };
-      savedHistory.unshift(result);
-      localStorage.setItem('cbt_history', JSON.stringify(savedHistory.slice(0, 50)));
-    } catch (e) {
-      console.error('Failed to save history', e);
-    }
     if (document.fullscreenElement) {
       document.exitFullscreen?.();
       setIsFullscreen(false);
@@ -475,6 +424,7 @@ const CBTPracticePage = ({ dark = false }) => {
     setQuestionLoadError('');
     setShowSubmitConfirm(false);
     setAutoSubmitted(false);
+    setSubmission(null);
     setCandidateName('');
     setAgreed(false);
   };
@@ -624,7 +574,8 @@ const CBTPracticePage = ({ dark = false }) => {
           <p className="text-sm leading-6 opacity-80 mb-8 max-w-2xl">Pick a subject, configure your session, then sit a timed mock exactly like the real CBT, mark-for-review, and a strict clock included.
           </p>
 
-          <div className="mb-6 relative max-w-md">
+          <div className="mb-6 flex max-w-xl gap-2">
+            <div className="relative flex-1">
             <input
               type="text"
               placeholder="Search for a subject…"
@@ -633,7 +584,38 @@ const CBTPracticePage = ({ dark = false }) => {
               className={`w-full rounded-2xl border px-4 py-3 pl-11 outline-none transition ${inputBg}`}
             />
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50" size={18} />
+            </div>
+            <button onClick={() => setShowFilters((value) => !value)} className={`relative rounded-2xl border px-4 transition ${ghostBtn}`} aria-label="Toggle CBT filters">
+              <ListChecks size={19} />
+              {Object.values(filters).some(Boolean) && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-indigo-500" />}
+            </button>
           </div>
+
+          {showFilters && <div className={`mb-6 grid gap-3 rounded-2xl border p-4 sm:grid-cols-2 lg:grid-cols-4 ${subtleBg}`}>
+            {[
+              ['school', 'University', filterOptions.schools],
+              ['level', 'Level', filterOptions.levels],
+              ['department', 'Department', filterOptions.departments],
+              ['difficulty', 'Difficulty', ['Easy', 'Medium', 'Hard']],
+            ].map(([key, label, options]) => (
+              <label key={key} className="text-xs font-semibold uppercase tracking-wide opacity-70">
+                {label}
+                <select
+                  value={filters[key]}
+                  onChange={(event) => setFilters((current) => ({
+                    ...current,
+                    [key]: event.target.value,
+                    ...(key === 'school' ? { level: '', department: '' } : {}),
+                    ...(key === 'level' ? { department: '' } : {}),
+                  }))}
+                  className={`mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm normal-case outline-none ${inputBg}`}
+                >
+                  <option value="">All {label.toLowerCase()}s</option>
+                  {options.map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>}
 
           {usingCachedCourses && (
             <p className="mb-5 rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300" role="status">
@@ -646,7 +628,7 @@ const CBTPracticePage = ({ dark = false }) => {
               <div
                 key={course.id}
                 onClick={() => beginSetup(course.id)}
-                className={`group cursor-pointer rounded-2xl border p-5 transition-all hover:scale-[1.02] ${
+                className={`group cursor-pointer rounded-2xl border p-5 transition-all hover:-translate-y-1 hover:shadow-xl ${
                   dark
                     ? 'border-slate-700 bg-slate-800 hover:border-indigo-500 hover:bg-indigo-500/5'
                     : 'border-slate-200 bg-slate-50 hover:border-indigo-500 hover:shadow-lg hover:bg-white'
@@ -659,6 +641,7 @@ const CBTPracticePage = ({ dark = false }) => {
                   <ChevronRight size={18} className="opacity-0 group-hover:opacity-60 transition-opacity mt-1" />
                 </div>
                 <h3 className="mb-2 text-lg font-bold">{course.title}</h3>
+                <p className="mb-3 text-xs leading-5 opacity-60">{course.code} · {course.department} · {course.level} level</p>
                 <div className="flex items-center gap-2 text-sm font-mono font-medium opacity-70">
                   <Target size={14} />
                   <span>{course.question_count} questions available</span>
@@ -971,7 +954,7 @@ const CBTPracticePage = ({ dark = false }) => {
                 )}
               </div>
 
-              <h2 className="text-lg sm:text-xl font-semibold leading-8 mb-6">{currentQuestion.question}</h2>
+              <div className={`mb-6 rounded-2xl border-l-4 border-indigo-500 px-4 py-3 ${subtleBg}`}><h2 className="text-lg sm:text-xl font-semibold leading-8">{currentQuestion.question}</h2></div>
 
               <div className="space-y-3">
                 {currentQuestion.options.map((option, idx) => {
@@ -982,7 +965,7 @@ const CBTPracticePage = ({ dark = false }) => {
                       onClick={() => selectOption(idx)}
                       className={`flex w-full items-start rounded-2xl border px-4 py-3.5 text-left transition ${
                         isSelected
-                          ? 'border-indigo-500 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                          ? 'border-indigo-500 bg-indigo-500/10 text-indigo-700 shadow-sm dark:text-indigo-300'
                           : dark
                           ? 'border-slate-700 bg-slate-900 hover:border-slate-500'
                           : 'border-slate-200 bg-white hover:border-slate-400'
@@ -1267,7 +1250,7 @@ const CBTPracticePage = ({ dark = false }) => {
 
                   <div className="space-y-2 mb-4">
                     {activeReview.q.options.map((option, idx) => {
-                      const isCorrectOpt = idx === activeReview.q.correctIndex;
+                      const isCorrectOpt = idx === activeReview.correctIndex;
                       const isSelectedOpt = idx === activeReview.selected;
                       return (
                         <div

@@ -16,37 +16,44 @@
       "source": "/feed",
       "has": [
         { "type": "query", "key": "post", "value": "(?<post>[^&]+)" },
-        { "type": "header", "key": "user-agent", "value": "(WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|Slackbot|Discordbot|LinkedInBot)" }
+        { "type": "header", "key": "user-agent", "value": "(WhatsApp|whatsapp|TelegramBot|telegrambot|facebookexternalhit|Facebot|Twitterbot|TwitterBot|Slackbot|Discordbot|LinkedInBot|Pinterestbot|Googlebot)" }
       ],
       "destination": "/api/share-preview?kind=feed&post=:post"
     },
     {
       "source": "/profile/:id",
       "has": [
-        { "type": "header", "key": "user-agent", "value": "(WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|Slackbot|Discordbot|LinkedInBot)" }
+        { "type": "header", "key": "user-agent", "value": "(WhatsApp|whatsapp|TelegramBot|telegrambot|facebookexternalhit|Facebot|Twitterbot|TwitterBot|Slackbot|Discordbot|LinkedInBot|Pinterestbot|Googlebot)" }
       ],
       "destination": "/api/share-preview?kind=profile&id=:id"
     },
     {
       "source": "/marketplace/:id",
       "has": [
-        { "type": "header", "key": "user-agent", "value": "(WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|Slackbot|Discordbot|LinkedInBot)" }
+        { "type": "header", "key": "user-agent", "value": "(WhatsApp|whatsapp|TelegramBot|telegrambot|facebookexternalhit|Facebot|Twitterbot|TwitterBot|Slackbot|Discordbot|LinkedInBot|Pinterestbot|Googlebot)" }
       ],
       "destination": "/api/share-preview?kind=marketplace&id=:id"
     },
     {
       "source": "/hostels/:id",
       "has": [
-        { "type": "header", "key": "user-agent", "value": "(WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|Slackbot|Discordbot|LinkedInBot)" }
+        { "type": "header", "key": "user-agent", "value": "(WhatsApp|whatsapp|TelegramBot|telegrambot|facebookexternalhit|Facebot|Twitterbot|TwitterBot|Slackbot|Discordbot|LinkedInBot|Pinterestbot|Googlebot)" }
       ],
       "destination": "/api/share-preview?kind=hostel&id=:id"
     },
     {
       "source": "/past-questions/:id",
       "has": [
-        { "type": "header", "key": "user-agent", "value": "(WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|Slackbot|Discordbot|LinkedInBot)" }
+        { "type": "header", "key": "user-agent", "value": "(WhatsApp|whatsapp|TelegramBot|telegrambot|facebookexternalhit|Facebot|Twitterbot|TwitterBot|Slackbot|Discordbot|LinkedInBot|Pinterestbot|Googlebot)" }
       ],
       "destination": "/api/share-preview?kind=past-question&id=:id"
+    },
+    {
+      "source": "/formula-hub/:id",
+      "has": [
+        { "type": "header", "key": "user-agent", "value": "(WhatsApp|whatsapp|TelegramBot|telegrambot|facebookexternalhit|Facebot|Twitterbot|TwitterBot|Slackbot|Discordbot|LinkedInBot|Pinterestbot|Googlebot)" }
+      ],
+      "destination": "/api/share-preview?kind=formula&id=:id"
     },
     { "source": "/about", "destination": "/about/index.html" },
     { "source": "/about/", "destination": "/about/index.html" },

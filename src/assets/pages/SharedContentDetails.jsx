@@ -65,8 +65,12 @@ export default function SharedContentDetails({ type, dark = false }) {
     updateShareMetadata({
       title: `${contentTitle} | UniHelp`,
       description: description.slice(0, 200),
+      url: `https://myunihelp.com.ng/${hostel ? "hostels" : "past-questions"}/${encodeURIComponent(id || "")}`,
+      image: hostel
+        ? item?.images?.[0] || item?.imageUrl || "/pwa-512.png"
+        : item?.coverImage || item?.thumbnail || item?.images?.[0] || item?.assets?.[0]?.url || "/pwa-512.png",
     });
-  }, [hostel, item]);
+  }, [hostel, id, item]);
 
   const title = item?.title || item?.courseCode || (hostel ? "Hostel listing" : "Past question");
   const imageUrls = Array.isArray(item?.images) ? item.images.filter(Boolean) : [];

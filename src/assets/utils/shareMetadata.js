@@ -16,6 +16,8 @@ export const updateShareMetadata = ({
   description = "Discover student communities, campus listings, learning resources, and more on UniHelp.",
   url,
   image = DEFAULT_IMAGE,
+  imageAlt = "UniHelp",
+  type = "website",
   schema,
   indexable = true,
 } = {}) => {
@@ -26,17 +28,18 @@ export const updateShareMetadata = ({
   document.title = title;
   setMeta("name", "description", description);
   setMeta("name", "robots", indexable ? "index, follow, max-image-preview:large" : "noindex, nofollow");
-  setMeta("property", "og:type", "website");
+  setMeta("property", "og:type", type);
   setMeta("property", "og:site_name", "UniHelp");
   setMeta("property", "og:title", title);
   setMeta("property", "og:description", description);
   setMeta("property", "og:url", pageUrl);
   setMeta("property", "og:image", imageUrl);
-  setMeta("property", "og:image:alt", "UniHelp logo");
+  setMeta("property", "og:image:alt", imageAlt);
   setMeta("name", "twitter:card", "summary_large_image");
   setMeta("name", "twitter:title", title);
   setMeta("name", "twitter:description", description);
   setMeta("name", "twitter:image", imageUrl);
+  setMeta("name", "twitter:image:alt", imageAlt);
 
   let canonical = document.head.querySelector('link[rel="canonical"]');
   if (!canonical) {

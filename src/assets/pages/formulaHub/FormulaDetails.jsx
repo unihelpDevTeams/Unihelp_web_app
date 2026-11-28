@@ -33,6 +33,7 @@ import "katex/dist/katex.min.css";
 import FormulaVariables from "../../components/FormulaVariables";
 import FormulaExample from "../../components/FormulaExample";
 import EmptyState from "../../components/EmptyState";
+import { updateShareMetadata } from "../../utils/shareMetadata";
 
 const FormulaDetails = ({
   dark = false,
@@ -87,6 +88,16 @@ const FormulaDetails = ({
       bookmarks.includes(formula.id)
     );
   }, [formula, formulas]);
+
+  useEffect(() => {
+    if (!formula) return;
+    updateShareMetadata({
+      title: `${formula.title || "Formula"} | UniHelp Formula Hub`,
+      description: formula.explanation || [formula.subject, formula.category, formula.formula].filter(Boolean).join(" · "),
+      url: `https://myunihelp.com.ng/formula-hub/${encodeURIComponent(id || "")}`,
+      image: formula.image || formula.imageUrl || formula.thumbnail || "/pwa-512.png",
+    });
+  }, [formula, id]);
 
   // FORMULA NOT FOUND
   if (!formula) {

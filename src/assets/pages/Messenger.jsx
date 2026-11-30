@@ -60,6 +60,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { db } from "../../firebase/config";
 import { deleteJson, getJson, postJson, uploadFeatureMedia, uploadVoiceMessage } from "../../services/api";
 import { AuthContext } from "../context/AuthContext";
+import CBTResultShareCard from "../components/CBTResultShareCard";
 import {
   formatShortTime,
   getCurrentUserProfile,
@@ -816,6 +817,7 @@ const MessageRow = memo(function MessageRow({
                 />
               )}
               {message.type === "voice" && message.audioUrl && <VoiceMessage message={message} mine={mine} />}
+              {message.cbtResultCard && <CBTResultShareCard result={message.cbtResultCard} compact />}
               {message.text && <p className="whitespace-pre-wrap break-words text-sm leading-6"><Linkified text={message.text} /></p>}
               {(message.attachments || []).map((item, i) => <Attachment key={i} item={item} onOpen={api.openLightbox} />)}
             </>

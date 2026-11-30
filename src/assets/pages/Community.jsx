@@ -41,6 +41,7 @@ import {
 import { db } from "../../firebase/config";
 import { uploadFeatureMedia } from "../../services/api";
 import { AuthContext } from "../context/AuthContext";
+import CBTResultShareCard from "../components/CBTResultShareCard";
 import {
   approveJoinRequest,
   createGroup,
@@ -1622,6 +1623,7 @@ const ChatMessage = memo(function ChatMessage({ message, mine, grouped, lastInGr
           </div>
         )}
         {message.text && <p className="whitespace-pre-wrap break-words text-sm leading-6">{renderMentions(message.text)}</p>}
+        {message.cbtResultCard && <CBTResultShareCard result={message.cbtResultCard} compact />}
         {poll && (
           <div className="mt-1 min-w-56 sm:min-w-64">
             <p className="text-sm font-bold">{poll.question}</p>

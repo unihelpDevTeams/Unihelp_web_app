@@ -36,6 +36,7 @@ import {
 import { auth } from "../../firebase/config";
 import { AuthContext } from "../context/AuthContext";
 import { deleteJson, getJson, postJson, uploadFeatureMedia } from "../../services/api";
+import CBTResultShareCard, { decodeCbtResultPost } from "../components/CBTResultShareCard";
 import { buildShareUrl, shareContent } from "../utils/share";
 import { updateShareMetadata } from "../utils/shareMetadata";
 
@@ -770,6 +771,7 @@ const PostCard = memo(function PostCard({
   const audience = audiences.find((a) => a.value === item.audience) || audiences[2];
   const AudienceIcon = audience.Icon;
   const content = item.content || "";
+  const cbtResult = decodeCbtResultPost(content);
   const lines = useMemo(() => content.split(/\r?\n/).filter((l) => l.trim().length > 0), [content]);
   const isLineExceeded = lines.length > 3;
   const isCharExceeded = content.length > 140;
@@ -855,7 +857,9 @@ const PostCard = memo(function PostCard({
         )}
       </header>
 
-      {item.type === "colored" ? (
+      {item.type === "colored" && cbtResult ? (
+        <div className="px-4 pb-4 sm:px-5"><CBTResultShareCard result={cbtResult} compact /></div>
+      ) : item.type === "colored" ? (
         <div
           className="mt-1 flex min-h-56 items-center justify-center px-8 py-10 text-center font-extrabold text-white"
           style={{ backgroundColor: presets[item.backgroundPreset] || presets.indigo }}

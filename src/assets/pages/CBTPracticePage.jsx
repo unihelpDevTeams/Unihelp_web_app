@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback, useContext } from 'react';
 import { InlineMath } from 'react-katex';
 import 'katex/dist/katex.min.css';
 import {
@@ -7,9 +7,15 @@ import {
   Loader2, Search, AlertTriangle, User, ChevronRight, ListChecks,
   MinusCircle, RotateCcw, ShieldCheck,
   History,
-  Computer
+  Computer, Share2, Users, MessageCircle, Newspaper, X
 } from 'lucide-react';
+import { collection, getDocs } from 'firebase/firestore';
 import { getJson, postJson } from '../../services/api';
+import { db } from '../../firebase/config';
+import { AuthContext } from '../context/AuthContext';
+import { sendDirectMessage, sendGroupMessage, startConversation } from '../service/communityService';
+import { listenFriends } from '../service/friendshipService';
+import CBTResultShareCard, { encodeCbtResultPost } from '../components/CBTResultShareCard';
 
 const COURSES_CACHE_KEY = 'cbt_courses_cache_v1';
 
@@ -68,6 +74,7 @@ function formatClock(totalSeconds) {
 }
 
 const CBTPracticePage = ({ dark = false }) => {
+  const { user, profile } = useContext(AuthContext);
   // ---- Data -----------------------------------------------------------
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -110,6 +117,14 @@ const CBTPracticePage = ({ dark = false }) => {
   const [reviewFilter, setReviewFilter] = useState('all'); // all | correct | incorrect | skipped
   const [reviewIndex, setReviewIndex] = useState(0);
   const [submission, setSubmission] = useState(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState('targets');
+  const [shareCaption, setShareCaption] = useState('');
+  const [shareStatus, setShareStatus] = useState('');
+  const [shareBusy, setShareBusy] = useState('');
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareFriends, setShareFriends] = useState([]);
+  const [shareGroups, setShareGroups] = useState([]);
 
   // ---- History -----------------------------------------------------------
   const [history, setHistory] = useState([]);
@@ -295,6 +310,125 @@ const CBTPracticePage = ({ dark = false }) => {
     if (reviewFilter === 'skipped') return reviewList.filter((r) => r.isSkipped);
     return reviewList;
   }, [reviewList, reviewFilter]);
+
+  useEffect(() => {
+    if (!shareOpen || shareTarget !== 'friends' || !user?.uid) return undefined;
+    return listenFriends(user.uid, (rows) => {
+      setShareFriends(rows);
+      setShareLoading(false);
+    }, 80);
+  }, [shareOpen, shareTarget, user?.uid]);
+
+  const buildShareResult = () => ({
+    candidate: candidateName.trim() || profile?.username || user?.displayName || 'Candidate',
+    course: activeCourse?.title || 'Practice paper',
+    score,
+    total: questions.length,
+    percentage: completionPercent,
+    correct: reviewList.filter((item) => item.isCorrect).length,
+    incorrect: reviewList.filter((item) => !item.isCorrect && !item.isSkipped).length,
+    skipped: reviewList.filter((item) => item.isSkipped).length,
+    time: startedAt && submittedAt ? formatClock(Math.round((submittedAt - startedAt) / 1000)) : '',
+    note: shareCaption.trim(),
+  });
+
+  const openResultShare = () => {
+    setShareCaption('');
+    setShareStatus('');
+    setShareTarget('targets');
+    setShareOpen(true);
+  };
+
+  const openShareTarget = async (target) => {
+    setShareStatus('');
+    setShareTarget(target);
+    if (target === 'friends') {
+      setShareLoading(true);
+      return;
+    }
+    if (target === 'groups') {
+      if (!user?.uid) {
+        setShareLoading(false);
+        setShareStatus('Sign in to share with a group.');
+        return;
+      }
+      setShareLoading(true);
+      try {
+        const snapshot = await getDocs(collection(db, 'users', user.uid, 'groups'));
+        setShareGroups(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() })));
+      } catch (error) {
+        setShareGroups([]);
+        setShareStatus(error?.message || 'Could not load your groups.');
+      } finally {
+        setShareLoading(false);
+      }
+    }
+  };
+
+  const shareResultToFriend = async (row) => {
+    if (!user?.uid || shareBusy) return;
+    const friendId = (row.users || row.memberIds || []).find((id) => id !== user.uid);
+    if (!friendId) return;
+    const friendProfile = row.profiles?.[friendId] || {};
+    const friend = {
+      id: friendId,
+      name: friendProfile.name || friendProfile.displayName || friendProfile.username || 'UniHelp student',
+      username: friendProfile.username || '',
+      email: friendProfile.email || '',
+      photo: friendProfile.avatar || friendProfile.photo || friendProfile.photoURL || '',
+    };
+    setShareBusy(friendId);
+    try {
+      const conversationId = await startConversation(user, friend, profile || {});
+      await sendDirectMessage({ id: conversationId, memberIds: [user.uid, friendId] }, user, profile || {}, {
+        text: shareCaption.trim() || 'CBT practice result',
+        cbtResultCard: buildShareResult(),
+      });
+      setShareStatus(`Result sent to ${friend.name}.`);
+      setShareTarget('targets');
+    } catch (error) {
+      setShareStatus(error?.message || 'Could not send this result.');
+    } finally {
+      setShareBusy('');
+    }
+  };
+
+  const shareResultToGroup = async (group) => {
+    const groupId = group.groupId || group.id;
+    if (!groupId || !user?.uid || shareBusy) return;
+    setShareBusy(groupId);
+    try {
+      await sendGroupMessage(groupId, user, profile || {}, {
+        type: 'text',
+        text: shareCaption.trim() || 'CBT practice result',
+        cbtResultCard: buildShareResult(),
+      });
+      setShareStatus(`Result shared to ${group.name || 'your group'} chat.`);
+      setShareTarget('targets');
+    } catch (error) {
+      setShareStatus(error?.message || 'Could not share to this group.');
+    } finally {
+      setShareBusy('');
+    }
+  };
+
+  const shareResultToFeed = async () => {
+    if (!user?.uid || shareBusy) return;
+    setShareBusy('feed');
+    try {
+      await postJson('/api/feed/posts', {
+        type: 'colored',
+        content: encodeCbtResultPost(buildShareResult()),
+        audience: 'friends',
+        backgroundPreset: 'indigo',
+      });
+      setShareStatus('Your CBT result is on your feed.');
+    } catch (error) {
+      setShareStatus(error?.message || 'Could not post this result.');
+    } finally {
+      setShareBusy('');
+    }
+  };
 
   // -------------------------------------------------------------------
   // Actions
@@ -1142,6 +1276,7 @@ const CBTPracticePage = ({ dark = false }) => {
   if (stage === 'results') {
     const timeTakenSec = startedAt && submittedAt ? Math.round((submittedAt - startedAt) / 1000) : null;
     const activeReview = filteredReviewList[reviewIndex] || filteredReviewList[0];
+    const shareCard = buildShareResult();
 
     const filterTabs = [
       { key: 'all', label: 'All', count: reviewList.length },
@@ -1211,7 +1346,63 @@ const CBTPracticePage = ({ dark = false }) => {
                 </button>
               )}
             </div>
+
+            <div className="mt-7 grid gap-4 lg:grid-cols-[minmax(0,590px)_minmax(180px,1fr)] lg:items-center">
+              <CBTResultShareCard result={shareCard} />
+              <div className="max-w-sm">
+                <p className="text-sm font-bold">Share your readiness check</p>
+                <p className="mt-1 text-sm opacity-70">Invite friends to practice and check their exam readiness too.</p>
+                <button type="button" onClick={openResultShare} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0d6157] px-4 py-3 font-bold text-white transition hover:bg-[#087b70]">
+                  <Share2 size={17} /> Share result card
+                </button>
+              </div>
+            </div>
           </div>
+
+          {shareOpen ? (
+            <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-5" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !shareBusy) setShareOpen(false); }}>
+              <section role="dialog" aria-modal="true" aria-labelledby="cbt-share-title" className={`relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl p-5 shadow-2xl sm:rounded-3xl ${dark ? 'border border-slate-700 bg-slate-900 text-slate-100' : 'border border-slate-200 bg-white text-slate-900'}`}>
+                <header className="mb-4 flex items-center justify-between gap-3">
+                  {shareTarget !== 'targets' ? <button type="button" onClick={() => { setShareTarget('targets'); setShareStatus(''); }} aria-label="Back to share options" className="rounded-lg p-2 hover:bg-slate-500/10"><ArrowLeft size={19} /></button> : <span className="w-9" />}
+                  <h2 id="cbt-share-title" className="text-lg font-black">{shareTarget === 'friends' ? 'Send to a friend' : shareTarget === 'groups' ? 'Share to a group chat' : 'Share your result'}</h2>
+                  <button type="button" onClick={() => setShareOpen(false)} disabled={Boolean(shareBusy)} aria-label="Close share sheet" className="rounded-lg p-2 hover:bg-slate-500/10"><X size={19} /></button>
+                </header>
+
+                <CBTResultShareCard result={buildShareResult()} compact />
+                <label className="mt-4 block">
+                  <span className="mb-1.5 block text-xs font-bold opacity-70">Personal note (optional)</span>
+                  <input value={shareCaption} onChange={(event) => setShareCaption(event.target.value)} maxLength={140} placeholder="Add a personal note" className={`w-full rounded-xl border px-3 py-3 text-sm outline-none focus:border-emerald-600 ${dark ? 'border-slate-700 bg-slate-800' : 'border-slate-300 bg-white'}`} />
+                </label>
+
+                {shareTarget === 'targets' ? (
+                  <div className="mt-4 grid gap-2">
+                    <button type="button" disabled={Boolean(shareBusy)} onClick={() => openShareTarget('friends')} className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-left font-bold ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-100 hover:bg-slate-200'}`}><MessageCircle size={18} className="text-emerald-700" /> Send to a friend <ChevronRight className="ml-auto" size={17} /></button>
+                    <button type="button" disabled={Boolean(shareBusy)} onClick={() => openShareTarget('groups')} className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-left font-bold ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-100 hover:bg-slate-200'}`}><Users size={18} className="text-emerald-700" /> Share to a group chat <ChevronRight className="ml-auto" size={17} /></button>
+                    <button type="button" disabled={Boolean(shareBusy)} onClick={shareResultToFeed} className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-left font-bold ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-100 hover:bg-slate-200'}`}><Newspaper size={18} className="text-emerald-700" /> {shareBusy === 'feed' ? 'Posting…' : 'Post to feed'}</button>
+                  </div>
+                ) : (
+                  <div className="mt-3 max-h-60 overflow-y-auto">
+                    {shareLoading ? <p className="py-8 text-center text-sm opacity-60">Loading…</p> : null}
+                    {!shareLoading && shareTarget === 'friends' && shareFriends.length === 0 ? <p className="py-8 text-center text-sm opacity-60">No friends to share with yet.</p> : null}
+                    {!shareLoading && shareTarget === 'groups' && shareGroups.length === 0 ? <p className="py-8 text-center text-sm opacity-60">You have not joined any groups yet.</p> : null}
+                    {!shareLoading && shareTarget === 'friends' ? shareFriends.map((row) => {
+                      const friendId = (row.users || row.memberIds || []).find((id) => id !== user?.uid);
+                      if (!friendId) return null;
+                      const friend = row.profiles?.[friendId] || {};
+                      const name = friend.name || friend.displayName || friend.username || 'UniHelp student';
+                      return <button key={friendId} type="button" disabled={Boolean(shareBusy)} onClick={() => shareResultToFriend(row)} className={`flex min-h-12 w-full items-center gap-3 border-b px-2 text-left ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}><span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-100 text-emerald-800"><User size={15} /></span><span className="flex-1 truncate text-sm font-bold">{name}</span><span className="text-xs font-bold text-emerald-700">{shareBusy === friendId ? 'Sending…' : 'Send'}</span></button>;
+                    }) : null}
+                    {!shareLoading && shareTarget === 'groups' ? shareGroups.map((group) => {
+                      const groupId = group.groupId || group.id;
+                      return <button key={groupId} type="button" disabled={Boolean(shareBusy)} onClick={() => shareResultToGroup(group)} className={`flex min-h-12 w-full items-center gap-3 border-b px-2 text-left ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}><span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-100 text-emerald-800"><Users size={15} /></span><span className="flex-1 truncate text-sm font-bold">{group.name || 'Study group'}</span><span className="text-xs font-bold text-emerald-700">{shareBusy === groupId ? 'Sharing…' : 'Share'}</span></button>;
+                    }) : null}
+                  </div>
+                )}
+                {shareStatus ? <p role="status" className={`mt-3 text-sm font-semibold ${shareStatus.startsWith('Could not') || shareStatus.startsWith('Sign in') ? 'text-rose-600' : 'text-emerald-700'}`}>{shareStatus}</p> : null}
+                <button type="button" onClick={() => setShareOpen(false)} disabled={Boolean(shareBusy)} className="mt-4 w-full py-2 text-sm font-semibold opacity-70">Close</button>
+              </section>
+            </div>
+          ) : null}
 
           {/* Detailed review */}
           <div className={`rounded-[28px] border p-5 sm:p-6 shadow-sm ${cardBg}`}>

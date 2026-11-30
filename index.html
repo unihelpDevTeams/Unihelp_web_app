@@ -36,5 +36,11 @@
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script src="https://checkout.flutterwave.com/v3.js"></script>
+    <script src="https://lifecycle-engine.homing-lifecycle.workers.dev/sdk.js"></script>
+    <script>
+      Lifecycle.init("pk_b55133dc314640cbb598f00d");
+      Lifecycle.identify("USER_ID", {name: "Ada", email: "ada@example.com"});
+      Lifecycle.track("lesson_completed");
+    </script>
   </body>
 </html>

@@ -15,10 +15,12 @@ import {
   Calculator,
   ChevronRight,
   Clock,
+  Clock3,
   MessageCircle,
   PlayCircle,
   Plus,
   Search,
+  Target,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -35,6 +37,7 @@ import { AuthContext } from "../context/AuthContext";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import { allFeatures, featureSections } from "../data/features";
+import HeroImage from "../images/Hero-image.png";
 
 /* =====================================================================
    READ-REDUCTION NOTES
@@ -652,6 +655,52 @@ const Dashboard = ({ dark }) => {
           </div>
         )}
         {recentItems.length === 0 && <div className="mb-3 md:mb-5" />}
+
+        {/* ---------- CBT practice spotlight ---------- */}
+        <section
+          aria-labelledby="cbt-spotlight-title"
+          className="relative mb-6 overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#182967] via-[#33207b] to-[#611f82] text-white shadow-xl shadow-indigo-900/20 md:mb-8"
+        >
+          <div className="absolute -left-16 -top-24 h-64 w-64 rounded-full bg-cyan-300/15 blur-3xl" aria-hidden="true" />
+          <div className="absolute -bottom-28 right-24 h-72 w-72 rounded-full bg-fuchsia-300/15 blur-3xl" aria-hidden="true" />
+          <div className="relative grid min-h-0 items-center gap-3 px-4 py-6 sm:gap-5 sm:px-6 sm:py-7 md:min-h-[18rem] md:grid-cols-[minmax(0,1fr)_17rem] md:px-8 md:py-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:px-10">
+            <div className="relative z-10 min-w-0 max-w-xl">
+              <div className="mb-4 inline-flex max-w-full items-center rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-indigo-100 backdrop-blur-md">
+                Exam mode: on
+              </div>
+              <h2 id="cbt-spotlight-title" className="max-w-lg text-3xl font-black leading-[1.05] sm:text-4xl">
+                Turn “I think I know it” into <span className="text-cyan-200">“I’m ready.”</span>
+              </h2>
+              <p className="mt-3 max-w-md text-sm leading-6 text-indigo-100 sm:text-base">
+                Practice real CBT-style questions, sharpen your timing, and see exactly where to focus before exam day.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Link
+                  to="/cbt-practice"
+                  className="inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-white px-4 text-sm font-black text-indigo-800 shadow-lg shadow-indigo-950/20 transition hover:-translate-y-0.5 hover:bg-cyan-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-800"
+                >
+                  Start practising <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold leading-5 text-indigo-100/80">
+                  <Clock3 size={14} aria-hidden="true" /> Timed sessions included
+                </span>
+              </div>
+            </div>
+
+            <div className="pointer-events-none relative mx-auto h-36 w-full max-w-[16rem] sm:h-40 md:mx-0 md:h-full md:max-w-none" aria-hidden="true">
+              <div className="absolute bottom-3 right-1/2 h-28 w-28 translate-x-1/2 rounded-full bg-cyan-300/20 blur-2xl md:bottom-8 md:right-10 md:translate-x-0" />
+              <div className="absolute right-1/2 top-1 translate-x-1/2 whitespace-nowrap rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-[10px] font-black tracking-wide text-white/90 shadow-lg backdrop-blur-md sm:right-6 sm:translate-x-0 md:right-0 md:top-8">
+                <span className="mb-1 flex items-center gap-1.5 text-cyan-200"><Target size={12} /> READY CHECK</span>
+                20 questions · 15 mins
+              </div>
+              <img
+                src={HeroImage}
+                alt="Smiling student ready to practise"
+                className="absolute bottom-0 right-1/2 h-[9rem] max-w-full translate-x-1/2 object-contain drop-shadow-[0_18px_18px_rgba(5,8,35,0.35)] motion-safe:animate-[unihelp-float_5s_ease-in-out_infinite] md:right-2 md:h-[19rem] md:max-w-none md:translate-x-0 lg:h-[21rem]"
+              />
+            </div>
+          </div>
+        </section>
 
         {/* ---------- main grid ---------- */}
         <div className="mb-10 grid items-start gap-5 md:mb-12 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">

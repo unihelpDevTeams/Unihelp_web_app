@@ -11,7 +11,7 @@ import {
   signOut,
   sendEmailVerification,
 } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { toast } from "react-toastify";
 
 const Login = ({ dark }) => {

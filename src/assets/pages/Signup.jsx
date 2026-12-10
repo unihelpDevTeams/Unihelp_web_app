@@ -9,7 +9,7 @@ import {
   sendEmailVerification,
   signOut,
 } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { toast } from "react-toastify";
 import { attributePendingWebReferral, clearPendingReferral, getPendingReferral, resolveReferralCode, savePendingReferral } from "../../services/referrals";
 

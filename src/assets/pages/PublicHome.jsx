@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, BookOpen, Bot, Calculator, MessageCircle, ShoppingBag, Users } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { postJson } from '../../services/api'
+import { captureWebReferral, getPendingReferralDetails } from '../../services/referrals'
 
 const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.zenithdev.unihelp'
 
@@ -21,16 +21,9 @@ export default function PublicHome() {
     if (!/^[A-Z0-9_-]{4,32}$/.test(referralCode)) return
     let active = true
     const capture = async () => {
-      let id = localStorage.getItem('unihelp_partner_visitor_v1')
-      if (!id) {
-        id = typeof crypto?.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-        localStorage.setItem('unihelp_partner_visitor_v1', id)
-      }
-      localStorage.setItem('unihelp_pending_partner_referral_v1', JSON.stringify({ code: referralCode, visitorId: id, capturedAt: Date.now() }))
-      if (active) setVisitorId(id)
-      await postJson('/api/partners/referrals/click', { referralCode, visitorId: id, source: 'web' })
+      await captureWebReferral(window.location.search)
+      const pending = getPendingReferralDetails()
+      if (active) setVisitorId(pending?.visitorId || localStorage.getItem('unihelp_partner_visitor_v1') || '')
     }
     capture().catch((error) => console.warn('[Referral] Could not record landing click:', error?.message || error))
     return () => { active = false }

@@ -15,7 +15,7 @@ import {
 import { onAuthStateChanged } from "firebase/auth";
 import {ToastContainer} from 'react-toastify'
 import { requestNotificationPermission } from "./firebaseMessaging";
-import { captureWebReferral } from "./services/referrals";
+import { attributePendingWebReferral, captureWebReferral, getPendingReferral } from "./services/referrals";
 
 /* ================= PAGES ================= */
 
@@ -106,6 +106,13 @@ const App = () => {
   const [currentUser, setCurrentUser] = useState(null);
   const lastPresenceWriteRef = React.useRef(new Map());
   const PRESENCE_WRITE_COOLDOWN_MS = 5 * 60 * 1000;
+
+  useEffect(() => {
+    if (!currentUser || !getPendingReferral()) return;
+    attributePendingWebReferral(currentUser).catch((error) => {
+      console.warn("[Referral] Pending website attribution will remain available for retry:", error?.message || error);
+    });
+  }, [currentUser]);
 
   /* ================= THEME ================= */
 

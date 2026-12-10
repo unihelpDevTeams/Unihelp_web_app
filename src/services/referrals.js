@@ -1,4 +1,4 @@
-import { postJson } from './api'
+import { getJson, postJson, putJson } from './api'
 
 const PENDING_KEY = 'unihelp_pending_partner_referral_v1'
 const VISITOR_KEY = 'unihelp_partner_visitor_v1'
@@ -17,13 +17,34 @@ const getVisitorId = () => {
 }
 
 export const getPendingReferral = () => {
+  return getPendingReferralDetails()?.code || null
+}
+
+export const getPendingReferralDetails = () => {
   try {
     const pending = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null')
     if (!validCode(pending?.code) || Date.now() - Number(pending.capturedAt) > TTL) {
       localStorage.removeItem(PENDING_KEY)
       return null
     }
-    return pending.code.toUpperCase()
+    return { ...pending, code: pending.code.toUpperCase() }
+  } catch {
+    return null
+  }
+}
+
+export const savePendingReferral = (code, visitorId = '') => {
+  const normalized = String(code || '').trim().toUpperCase()
+  if (!validCode(normalized)) return false
+  localStorage.setItem(PENDING_KEY, JSON.stringify({ code: normalized, visitorId: visitorId || undefined, capturedAt: Date.now() }))
+  return true
+}
+
+export async function resolveReferralCode(code) {
+  const normalized = String(code || '').trim().toUpperCase()
+  if (!validCode(normalized)) return null
+  try {
+    return await getJson(`/api/partners/referrals/resolve?code=${encodeURIComponent(normalized)}`)
   } catch {
     return null
   }
@@ -33,7 +54,7 @@ export async function captureWebReferral(search = window.location.search) {
   const code = new URLSearchParams(search).get('ref')?.trim().toUpperCase()
   if (!validCode(code)) return getPendingReferral()
 
-  localStorage.setItem(PENDING_KEY, JSON.stringify({ code, capturedAt: Date.now() }))
+  savePendingReferral(code)
   try {
     const clicked = JSON.parse(sessionStorage.getItem(CLICK_KEY) || '{}')
     if (clicked[code]) return code
@@ -46,3 +67,21 @@ export async function captureWebReferral(search = window.location.search) {
 }
 
 export const clearPendingReferral = () => localStorage.removeItem(PENDING_KEY)
+
+export async function attributePendingWebReferral(user, profile = {}) {
+  const referralCode = getPendingReferral()
+  if (!referralCode || !user) return null
+  try {
+    await putJson('/api/users', {
+      display_name: profile.displayName || user.displayName || '',
+      username: profile.username || user.displayName || user.email || '',
+      email: profile.email || user.email || '',
+    })
+    const result = await postJson('/api/partners/referrals/attribute', { referralCode })
+    if (result?.success) clearPendingReferral()
+    return result
+  } catch (error) {
+    if (error?.responseData?.code === 'REFERRAL_NOT_NEW_USER') clearPendingReferral()
+    throw error
+  }
+}

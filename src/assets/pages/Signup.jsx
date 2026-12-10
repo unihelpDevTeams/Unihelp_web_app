@@ -14,8 +14,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { toast } from "react-toastify";
-import { postJson, putJson } from "../../services/api";
-import { clearPendingReferral, getPendingReferral } from "../../services/referrals";
+import { attributePendingWebReferral, clearPendingReferral, getPendingReferral, resolveReferralCode, savePendingReferral } from "../../services/referrals";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -56,6 +55,9 @@ const SignUp = ({ dark }) => {
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [passwordSetupUser, setPasswordSetupUser] = useState(null);
+  const [referralCode, setReferralCode] = useState(() => (searchParams.get("ref") || getPendingReferral() || "").toUpperCase());
+  const [referralState, setReferralState] = useState(() => (searchParams.get("ref") || getPendingReferral()) ? "detected" : "idle");
+  const [referralOrganization, setReferralOrganization] = useState("");
 
   const strength = getPasswordStrength(password);
   const passwordsMismatch = confirmPassword.length > 0 && confirmPassword !== password;
@@ -69,20 +71,36 @@ const SignUp = ({ dark }) => {
   };
 
   const attributeWebSignup = async (user, profile) => {
-    let pending = null;
-    const referralCode = searchParams.get("ref") || getPendingReferral();
-    if (!/^[A-Za-z0-9_-]{4,32}$/.test(String(referralCode || ""))) return;
-    try {
-      await putJson("/api/users", {
-        display_name: profile.displayName,
-        username: profile.username,
-        email: profile.email,
-      });
-      await postJson("/api/partners/referrals/attribute", { referralCode });
+    if (!referralCode) return;
+    savePendingReferral(referralCode);
+    try { await attributePendingWebReferral(user, profile); }
+    catch (error) { console.warn("[Signup] Could not sync referral attribution; the existing account remains intact:", error?.message || error); }
+  };
+
+  const validateReferralCode = async () => {
+    const normalized = referralCode.trim().toUpperCase();
+    if (!normalized) {
       clearPendingReferral();
-    } catch (error) {
-      console.warn("[Signup] Could not sync referral attribution; the existing account remains intact:", error?.message || error);
+      setReferralState("idle");
+      setReferralOrganization("");
+      return true;
     }
+    if (!/^[A-Z0-9_-]{4,32}$/.test(normalized)) {
+      setReferralState("invalid");
+      setReferralOrganization("");
+      return false;
+    }
+    setReferralCode(normalized);
+    const resolved = await resolveReferralCode(normalized);
+    if (!resolved?.valid) {
+      setReferralState("invalid");
+      setReferralOrganization("");
+      return false;
+    }
+    savePendingReferral(normalized);
+    setReferralState("valid");
+    setReferralOrganization(resolved.organizationName || "");
+    return true;
   };
 
   const validate = () => {
@@ -112,6 +130,10 @@ const SignUp = ({ dark }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) return;
+    if (!(await validateReferralCode())) {
+      toast.error("That referral code is not active. Check it and try again, or leave it blank.");
+      return;
+    }
 
     try {
       setIsLoading(true);
@@ -175,6 +197,10 @@ const SignUp = ({ dark }) => {
 
   const handleGoogleSignUp = async () => {
     try {
+      if (!(await validateReferralCode())) {
+        toast.error("That referral code is not active. Check it and try again, or leave it blank.");
+        return;
+      }
       setIsLoading(true);
       const result = await signInWithPopup(auth, provider);
       const userSnap = await getDoc(doc(db, "users", result.user.uid));
@@ -424,6 +450,26 @@ const SignUp = ({ dark }) => {
                 <p className="text-xs font-semibold text-red-500">Passwords do not match</p>
               )}
             </div>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-slate-700 dark:bg-slate-800/70">
+              <label className={`text-sm font-semibold block ${dark ? "text-slate-300" : "text-slate-700"}`}>
+                Referral code <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input
+                type="text"
+                value={referralCode}
+                onChange={(event) => { setReferralCode(event.target.value.toUpperCase()); setReferralState("idle"); setReferralOrganization(""); }}
+                onBlur={() => { if (referralCode.trim()) validateReferralCode(); }}
+                placeholder="Enter a partner code if you have one"
+                autoComplete="off"
+                maxLength={32}
+                className={`w-full px-4 py-3 rounded-xl border text-[15px] uppercase tracking-wide focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 ${dark ? "bg-slate-900 border-slate-700 text-white placeholder:text-slate-500" : "bg-white border-indigo-200 text-slate-900 placeholder:text-slate-400"}`}
+              />
+              {referralState === "detected" ? <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Partner referral detected. You can continue with this code.</p> : null}
+              {referralState === "valid" ? <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Code confirmed{referralOrganization ? ` — ${referralOrganization}` : ""}.</p> : null}
+              {referralState === "invalid" ? <p className="text-xs font-semibold text-red-600">We could not find an active partner with this code.</p> : null}
+              {referralState === "idle" && !referralCode ? <p className="text-xs text-slate-500">If someone invited you, enter their code so they receive credit for your signup.</p> : null}
             </div>
 
             <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">

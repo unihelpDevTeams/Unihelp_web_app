@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { ArrowRight, BookOpen, Bot, Calculator, MessageCircle, ShoppingBag, Users } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { postJson } from '../../services/api'
 
 const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.zenithdev.unihelp'
 
@@ -11,8 +13,38 @@ const guides = [
 ]
 
 export default function PublicHome() {
+  const [searchParams] = useSearchParams()
+  const [visitorId, setVisitorId] = useState('')
+  const referralCode = searchParams.get('ref')?.trim().toUpperCase() || ''
+
+  useEffect(() => {
+    if (!/^[A-Z0-9_-]{4,32}$/.test(referralCode)) return
+    let active = true
+    const capture = async () => {
+      let id = localStorage.getItem('unihelp_partner_visitor_v1')
+      if (!id) {
+        id = typeof crypto?.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+        localStorage.setItem('unihelp_partner_visitor_v1', id)
+      }
+      localStorage.setItem('unihelp_pending_partner_referral_v1', JSON.stringify({ code: referralCode, visitorId: id, capturedAt: Date.now() }))
+      if (active) setVisitorId(id)
+      await postJson('/api/partners/referrals/click', { referralCode, visitorId: id, source: 'web' })
+    }
+    capture().catch((error) => console.warn('[Referral] Could not record landing click:', error?.message || error))
+    return () => { active = false }
+  }, [referralCode])
+
+  const registerLink = referralCode ? `/register?ref=${encodeURIComponent(referralCode)}` : '/register'
+  const storeUrl = new URL(playStoreUrl)
+  if (referralCode && visitorId) {
+    storeUrl.searchParams.set('referrer', new URLSearchParams({ ref: referralCode, vid: visitorId }).toString())
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950">
+      {referralCode ? <div className="border-b border-indigo-200 bg-indigo-50"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm sm:px-6 lg:px-8"><p><strong>Partner invitation</strong> <span className="text-slate-600">Referral code {referralCode} is ready for account creation.</span></p><a href={storeUrl.toString()} className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-bold text-white">Get UniHelp <ArrowRight size={15} /></a></div></div> : null}
       <section className="border-b border-slate-200 bg-white">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:px-8 lg:py-24">
           <div className="max-w-3xl">
@@ -22,13 +54,13 @@ export default function PublicHome() {
               Bring study resources, academic tools, AI study assistance, and student services into one place. UniHelp is built for university students who want practical support for studying and campus life.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/register" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-indigo-600 px-5 font-bold text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+              <Link to={registerLink} className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-indigo-600 px-5 font-bold text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
                 Get started <ArrowRight size={17} aria-hidden="true" />
               </Link>
               <Link to="/features" className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 bg-white px-5 font-bold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
                 Explore features
               </Link>
-              <a href={playStoreUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 bg-white px-5 font-bold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+              <a href={storeUrl.toString()} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 bg-white px-5 font-bold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
                 Get the Android app
               </a>
             </div>
@@ -85,7 +117,7 @@ export default function PublicHome() {
             <h2 className="text-2xl font-black">Start using UniHelp</h2>
             <p className="mt-2 text-slate-600">Sign up to access student tools and account-based features.</p>
           </div>
-          <Link to="/register" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 font-bold text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+          <Link to={registerLink} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 font-bold text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
             Create your account <ArrowRight size={17} aria-hidden="true" />
           </Link>
         </div>

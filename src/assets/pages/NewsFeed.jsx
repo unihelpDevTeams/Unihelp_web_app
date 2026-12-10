@@ -31,6 +31,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Users,
+  Video,
   X,
 } from "lucide-react";
 import { auth } from "../../firebase/config";
@@ -61,6 +62,7 @@ import { updateShareMetadata } from "../utils/shareMetadata";
 const PAGE_SIZE = 20;
 const COMMENT_PAGE = 20;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const FEED_TTL = 60000;
 const REFRESH_COOLDOWN = 15000;
 const UNDO_MS = 5000;
@@ -85,6 +87,7 @@ const types = [
   { value: "all", label: "All" },
   { value: "text", label: "Text" },
   { value: "image", label: "Photos" },
+  { value: "video", label: "Videos" },
   { value: "colored", label: "Backgrounds" },
 ];
 const times = [
@@ -317,11 +320,12 @@ const Composer = forwardRef(function Composer({ user, t, onSubmit }, ref) {
   const [preview, setPreview] = useState("");
   const [fileError, setFileError] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const formRef = useRef(null);
   const fileRef = useRef(null);
   const taRef = useRef(null);
 
-  const type = image ? "image" : colored ? "colored" : "text";
+  const type = image ? (image.type.startsWith("video/") ? "video" : "image") : colored ? "colored" : "text";
   const canSubmit = Boolean(image) || Boolean(content.trim());
 
   useImperativeHandle(ref, () => ({
@@ -373,12 +377,14 @@ const Composer = forwardRef(function Composer({ user, t, onSubmit }, ref) {
 
   const pickFile = (file) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setFileError("Choose an image file (JPG, PNG, GIF or WebP).");
+    const isVideo = file.type.startsWith("video/");
+    if (!file.type.startsWith("image/") && !isVideo) {
+      setFileError("Choose an image or video file.");
       return;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setFileError("That image is over 8 MB. Choose a smaller one.");
+    const limit = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    if (file.size > limit) {
+      setFileError(`That ${isVideo ? "video" : "image"} is over ${isVideo ? "100 MB" : "8 MB"}. Choose a smaller one.`);
       return;
     }
     setFileError("");
@@ -392,18 +398,23 @@ const Composer = forwardRef(function Composer({ user, t, onSubmit }, ref) {
     if (fileRef.current) fileRef.current.value = "";
   };
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event?.preventDefault();
-    if (!canSubmit) return;
-    onSubmit({ type, content: content.trim(), audience, preset, image });
-    setContent("");
-    setImage(null);
-    setColored(false);
-    setPreset("indigo");
-    setAudience("friends");
-    setFileError("");
-    setOpen(false);
-    if (fileRef.current) fileRef.current.value = "";
+    if (!canSubmit || submitting) return;
+    setSubmitting(true);
+    try {
+      await onSubmit({ type, content: content.trim(), audience, preset, image });
+      setContent("");
+      setImage(null);
+      setColored(false);
+      setPreset("indigo");
+      setAudience("friends");
+      setFileError("");
+      setOpen(false);
+      if (fileRef.current) fileRef.current.value = "";
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const near = content.length > 400;
@@ -442,7 +453,7 @@ const Composer = forwardRef(function Composer({ user, t, onSubmit }, ref) {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit(e);
             }}
             onPaste={(e) => {
-              const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+              const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
               if (file) {
                 e.preventDefault();
                 pickFile(file);
@@ -476,7 +487,11 @@ const Composer = forwardRef(function Composer({ user, t, onSubmit }, ref) {
 
           {preview && (
             <div className="relative mt-3 w-fit max-w-full">
-              <img src={preview} alt="Selected image preview" className="max-h-64 rounded-xl object-cover" />
+              {type === "video" ? (
+                <video src={preview} controls playsInline preload="metadata" className="max-h-72 max-w-full rounded-xl bg-slate-950" aria-label="Selected video preview" />
+              ) : (
+                <img src={preview} alt="Selected image preview" className="max-h-64 rounded-xl object-cover" />
+              )}
               <button
                 type="button"
                 onClick={clearImage}
@@ -501,14 +516,15 @@ const Composer = forwardRef(function Composer({ user, t, onSubmit }, ref) {
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
+            disabled={submitting}
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-semibold ${t.ghost} ${t.focus}`}
           >
-            <ImagePlus size={17} /> <span className="hidden sm:inline">Photo</span>
+            {type === "video" ? <Video size={17} /> : <ImagePlus size={17} />} <span className="hidden sm:inline">Photo or video</span>
           </button>
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept="image/*,video/mp4,video/webm,video/quicktime"
             className="hidden"
             onChange={(e) => {
               pickFile(e.target.files?.[0]);
@@ -517,7 +533,7 @@ const Composer = forwardRef(function Composer({ user, t, onSubmit }, ref) {
           />
           <button
             type="button"
-            disabled={Boolean(image)}
+            disabled={Boolean(image) || submitting}
             onClick={() => setColored((v) => !v)}
             aria-pressed={colored}
             title={image ? "Remove the photo to use a background" : "Colour background"}
@@ -554,10 +570,10 @@ const Composer = forwardRef(function Composer({ user, t, onSubmit }, ref) {
           <span className={`hidden text-xs lg:inline ${t.faint}`}>Ctrl + Enter</span>
           <button
             type="submit"
-            disabled={!canSubmit}
+            disabled={!canSubmit || submitting}
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-40 ${t.primary} ${t.focus}`}
           >
-            <Send size={15} /> Post
+            {submitting ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Send size={15} />} {submitting ? "Posting…" : "Post"}
           </button>
         </div>
       )}
@@ -906,6 +922,18 @@ const PostCard = memo(function PostCard({
                 className="max-h-[34rem] w-full object-cover"
               />
             </button>
+          )}
+          {item.type === "video" && item.imageUrl && (
+            <div className={`overflow-hidden ${t.well}`}>
+              <video
+                src={item.imageUrl}
+                controls
+                playsInline
+                preload="metadata"
+                className="max-h-[34rem] w-full bg-slate-950 object-contain"
+                aria-label={content ? `Video: ${content.slice(0, 80)}` : "Post video"}
+              />
+            </div>
           )}
         </>
       )}
@@ -1256,17 +1284,17 @@ export default function NewsFeed({ dark = false }) {
       updateItems((cur) => [temp, ...cur]);
       try {
         let uploaded = null;
-        if (draft.type === "image" && draft.image) {
-          uploaded = await uploadFeatureMedia(draft.image, { feature: "feed", resourceType: "image" });
+        if ((draft.type === "image" || draft.type === "video") && draft.image) {
+          uploaded = await uploadFeatureMedia(draft.image, { feature: "feed", resourceType: draft.type });
         }
         const uploadedUrl = uploaded?.url || uploaded?.secure_url;
-        if (draft.type === "image" && !uploadedUrl) throw new Error("The image could not be uploaded.");
+        if ((draft.type === "image" || draft.type === "video") && !uploadedUrl) throw new Error(`The ${draft.type} could not be uploaded.`);
         const res = await postJson("/api/feed/posts", {
           type: draft.type,
           content: draft.content,
           audience: draft.audience,
           backgroundPreset: draft.type === "colored" ? draft.preset : undefined,
-          imageUrl: draft.type === "image" ? uploadedUrl : undefined,
+          imageUrl: draft.type === "image" || draft.type === "video" ? uploadedUrl : undefined,
           cloudinaryPublicId: uploaded?.publicId || uploaded?.public_id,
         });
         const created = res?.item || res?.post;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Plus,
@@ -45,6 +45,8 @@ import {
 
 import { auth, db } from "../../firebase/config";
 import { onAuthStateChanged } from "firebase/auth";
+import { AuthContext } from "../context/AuthContext";
+import AcademicProWorkspace from "../components/AcademicProWorkspace";
 
 /* =====================================================
    PRIMITIVES — one source of truth for every input,
@@ -246,6 +248,7 @@ const fmt2 = (n) => (Number.isFinite(n) ? n.toFixed(2) : "0.00");
 ===================================================== */
 
 const CGPATracker = ({ dark }) => {
+  const { profile } = useContext(AuthContext);
   const [semesters, setSemesters] = useState([createSemester()]);
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -763,6 +766,14 @@ const CGPATracker = ({ dark }) => {
             </Card>
           </div>
         </div>
+
+        {/* PRO ACADEMIC WORKSPACE: calculations are derived from records and never write to them. */}
+        <AcademicProWorkspace
+          dark={dark}
+          profile={profile}
+          records={records}
+          onUpgrade={() => { window.location.href = "/premium"; }}
+        />
 
         {/* HISTORY */}
         <div>

@@ -37,6 +37,7 @@ import {
 
 import {
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 
 import {
@@ -87,6 +88,7 @@ const Profile = ({
   toggleTheme,
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useContext(AuthContext);
 
   // =====================================================
@@ -103,6 +105,11 @@ const Profile = ({
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
+
+  const goBack = () => {
+    if (location.key !== "default") navigate(-1);
+    else navigate("/");
+  };
 
   const [form, setForm] = useState({
     username: "",
@@ -390,6 +397,14 @@ const Profile = ({
 
       {/* CONTENT */}
       <div className="relative z-10 max-w-6xl mx-auto px-3 sm:px-4 md:px-6 py-4 md:py-6">
+        <button
+          type="button"
+          onClick={goBack}
+          className={`mb-4 inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-sm font-bold transition ${dark ? "border-white/10 bg-white/5 text-slate-200 hover:bg-white/10" : "border-slate-200 bg-white/80 text-slate-700 hover:bg-white"}`}
+          aria-label="Go back"
+        >
+          <ArrowLeft size={16} /> Back
+        </button>
         
         {/* MESSAGE TOAST */}
         {message && (
@@ -478,7 +493,7 @@ const Profile = ({
               
               {/* Theme Toggle */}
               {toggleTheme && (
-                <div onClick={toggleTheme} className={`cursor-pointer rounded-[16px] border p-3 flex items-center justify-between ${dark ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-white border-slate-100 hover:bg-slate-50'} shadow-sm transition-all`}>
+                <button type="button" onClick={toggleTheme} className={`w-full cursor-pointer rounded-[16px] border p-3 flex items-center justify-between text-left ${dark ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-white border-slate-100 hover:bg-slate-50'} shadow-sm transition-all`} aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}>
                   <div className="flex items-center gap-3">
                     <div className={`w-8 h-8 rounded-full flex items-center justify-center ${dark ? 'bg-indigo-500/20 text-yellow-400' : 'bg-indigo-50 text-indigo-600'}`}>
                       {dark ? <Sun size={14} /> : <Moon size={14} />}
@@ -488,7 +503,7 @@ const Profile = ({
                   <div className={`w-8 h-4 rounded-full p-0.5 flex transition-all ${dark ? 'bg-indigo-500 justify-end' : 'bg-slate-300 justify-start'}`}>
                     <div className="w-3 h-3 bg-white rounded-full shadow-sm"></div>
                   </div>
-                </div>
+                </button>
               )}
 
               {/* Rank Card */}
@@ -534,7 +549,7 @@ const Profile = ({
           ))}
           
           <div className={`ml-auto pl-3 border-l ${dark ? 'border-white/10' : 'border-slate-200'}`}>
-            <button className={`whitespace-nowrap px-3 py-1.5 rounded-lg font-bold text-xs transition-all flex items-center gap-1.5 ${dark ? 'bg-indigo-500/20 text-indigo-400 hover:bg-indigo-500/30' : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'}`}>
+            <button type="button" onClick={() => setMessage("Analytics will be available soon.")} className={`whitespace-nowrap px-3 py-1.5 rounded-lg font-bold text-xs transition-all flex items-center gap-1.5 ${dark ? 'bg-indigo-500/20 text-indigo-400 hover:bg-indigo-500/30' : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'}`}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
               Analytics
             </button>
@@ -551,7 +566,9 @@ const Profile = ({
             <div className={`rounded-[20px] p-5 md:p-6 ${glass} shadow-sm`}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-black text-lg">About Me</h3>
-                <Pencil size={16} className="text-indigo-500 cursor-pointer" onClick={() => setEditOpen(true)} />
+                <button type="button" onClick={() => setEditOpen(true)} className="rounded-lg p-1 text-indigo-500 transition hover:bg-indigo-500/10" aria-label="Edit about me">
+                  <Pencil size={16} />
+                </button>
               </div>
               <p className={`text-sm ${muted} leading-relaxed mb-6 whitespace-pre-wrap`}>
                 {profile?.bio || "No bio provided. Click the pencil icon to tell us about yourself."}

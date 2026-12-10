@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Eye, EyeOff, Lock, User, Mail, Sparkles, ShieldCheck, Check } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Images } from "../data/data";
 import GoogleMobilePasswordModal from "../components/GoogleMobilePasswordModal";
 import { auth, db } from "../../firebase/config";
@@ -14,6 +14,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { toast } from "react-toastify";
+import { postJson, putJson } from "../../services/api";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -37,6 +38,7 @@ const STRENGTH_META = [
 const SignUp = ({ dark }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const returnLocation = location.state?.from;
 
   const provider = new GoogleAuthProvider();
@@ -63,6 +65,24 @@ const SignUp = ({ dark }) => {
       ...data,
       ...(isNew ? { createdAt: serverTimestamp() } : { updatedAt: serverTimestamp() }),
     }, { merge: true });
+  };
+
+  const attributeWebSignup = async (user, profile) => {
+    let pending = null;
+    try { pending = JSON.parse(localStorage.getItem("unihelp_pending_partner_referral_v1") || "null"); } catch {}
+    const referralCode = searchParams.get("ref") || pending?.code;
+    if (!/^[A-Za-z0-9_-]{4,32}$/.test(String(referralCode || ""))) return;
+    try {
+      await putJson("/api/users", {
+        display_name: profile.displayName,
+        username: profile.username,
+        email: profile.email,
+      });
+      await postJson("/api/partners/referrals/attribute", { referralCode });
+      localStorage.removeItem("unihelp_pending_partner_referral_v1");
+    } catch (error) {
+      console.warn("[Signup] Could not sync referral attribution; the existing account remains intact:", error?.message || error);
+    }
   };
 
   const validate = () => {
@@ -111,6 +131,11 @@ const SignUp = ({ dark }) => {
         provider: "email",
         premium: false,
       }, true);
+      await attributeWebSignup(credential.user, {
+        displayName: fullName.trim(),
+        username: fullName.trim(),
+        email: email.trim().toLowerCase(),
+      });
       await sendEmailVerification(credential.user);
       await signOut(auth);
 
@@ -167,6 +192,14 @@ const SignUp = ({ dark }) => {
         provider: "google",
         premium: false,
       }, !userSnap.exists());
+
+      if (!userSnap.exists()) {
+        await attributeWebSignup(result.user, {
+          displayName: result.user.displayName || "",
+          username: result.user.displayName || "",
+          email: result.user.email || "",
+        });
+      }
 
       toast.success("Google sign-up successful");
       if (!result.user.providerData.some((entry) => entry.providerId === "password")) {

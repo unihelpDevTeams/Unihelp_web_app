@@ -20,7 +20,7 @@ import {
   UserX,
   Users,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { db } from "../../firebase/config";
 import { updateShareMetadata } from "../utils/shareMetadata";
@@ -69,7 +69,13 @@ export default function ViewProfile({ dark = false }) {
   const t = theme(dark);
   const { uid } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useContext(AuthContext);
+
+  const goBack = () => {
+    if (location.key !== "default") navigate(-1);
+    else navigate("/");
+  };
 
   const [targetProfile, setTargetProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -206,7 +212,7 @@ export default function ViewProfile({ dark = false }) {
           <h1 className="text-xl font-black">Profile not found</h1>
           <p className={`mt-1 text-sm ${t.muted}`}>This student's profile doesn't exist or may have been removed.</p>
         </div>
-        <button onClick={() => navigate(-1)} className="rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">
+        <button onClick={goBack} className="rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">
           Go back
         </button>
       </div>
@@ -231,7 +237,7 @@ export default function ViewProfile({ dark = false }) {
       <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
         {/* Back bar */}
         <button
-          onClick={() => navigate(-1)}
+          onClick={goBack}
           className={`mb-4 inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-sm font-bold ${t.soft}`}
         >
           <ArrowLeft size={16} /> Back

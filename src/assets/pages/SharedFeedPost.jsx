@@ -86,7 +86,11 @@ export default function SharedFeedPost({ dark = false }) {
             <p className="font-bold">{post.authorName || "UniHelp student"}</p>
             {post.university ? <p className={`mt-1 text-sm ${muted}`}>{post.university}</p> : null}
             {post.content ? <p className="mt-5 whitespace-pre-wrap leading-7">{post.content}</p> : null}
-            {post.imageUrl ? <img src={post.imageUrl} alt="Shared UniHelp post" className="mt-5 max-h-[38rem] w-full rounded-lg object-contain" /> : null}
+            {post.type === "video" && post.imageUrl ? (
+              <video src={post.imageUrl} controls playsInline preload="metadata" className="mt-5 max-h-[38rem] w-full rounded-lg bg-slate-950 object-contain" aria-label="Shared UniHelp post video" />
+            ) : post.imageUrl ? (
+              <img src={post.imageUrl} alt="Shared UniHelp post" className="mt-5 max-h-[38rem] w-full rounded-lg object-contain" />
+            ) : null}
             <p className={`mt-5 text-sm ${muted}`}>Shared from UniHelp</p>
           </section>
         ) : null}

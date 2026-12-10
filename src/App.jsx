@@ -15,6 +15,7 @@ import {
 import { onAuthStateChanged } from "firebase/auth";
 import {ToastContainer} from 'react-toastify'
 import { requestNotificationPermission } from "./firebaseMessaging";
+import { captureWebReferral } from "./services/referrals";
 
 /* ================= PAGES ================= */
 
@@ -86,6 +87,10 @@ import { publicGuideRoutes } from "./assets/data/publicGuides";
 
 const App = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    captureWebReferral(window.location.search).catch(() => {});
+  }, []);
 
   const [dark, setDark] = useState(() => {
     const savedTheme =

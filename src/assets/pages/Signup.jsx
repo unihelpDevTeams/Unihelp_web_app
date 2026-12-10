@@ -15,6 +15,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { toast } from "react-toastify";
 import { postJson, putJson } from "../../services/api";
+import { clearPendingReferral, getPendingReferral } from "../../services/referrals";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -69,8 +70,7 @@ const SignUp = ({ dark }) => {
 
   const attributeWebSignup = async (user, profile) => {
     let pending = null;
-    try { pending = JSON.parse(localStorage.getItem("unihelp_pending_partner_referral_v1") || "null"); } catch {}
-    const referralCode = searchParams.get("ref") || pending?.code;
+    const referralCode = searchParams.get("ref") || getPendingReferral();
     if (!/^[A-Za-z0-9_-]{4,32}$/.test(String(referralCode || ""))) return;
     try {
       await putJson("/api/users", {
@@ -79,7 +79,7 @@ const SignUp = ({ dark }) => {
         email: profile.email,
       });
       await postJson("/api/partners/referrals/attribute", { referralCode });
-      localStorage.removeItem("unihelp_pending_partner_referral_v1");
+      clearPendingReferral();
     } catch (error) {
       console.warn("[Signup] Could not sync referral attribution; the existing account remains intact:", error?.message || error);
     }

@@ -2,12 +2,9 @@ import React, { useState } from "react";
 import { Eye, EyeOff, Lock, User, Mail, Sparkles, ShieldCheck, Check } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Images } from "../data/data";
-import GoogleMobilePasswordModal from "../components/GoogleMobilePasswordModal";
 import { auth, db } from "../../firebase/config";
 import {
-  GoogleAuthProvider,
   createUserWithEmailAndPassword,
-  signInWithPopup,
   updateProfile,
   sendEmailVerification,
   signOut,
@@ -41,11 +38,6 @@ const SignUp = ({ dark }) => {
   const [searchParams] = useSearchParams();
   const returnLocation = location.state?.from;
 
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  provider.addScope("profile");
-  provider.addScope("email");
-
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,7 +46,6 @@ const SignUp = ({ dark }) => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [passwordSetupUser, setPasswordSetupUser] = useState(null);
   const [referralCode, setReferralCode] = useState(() => (searchParams.get("ref") || getPendingReferral() || "").toUpperCase());
   const [referralState, setReferralState] = useState(() => (searchParams.get("ref") || getPendingReferral()) ? "detected" : "idle");
   const [referralOrganization, setReferralOrganization] = useState("");
@@ -189,57 +180,6 @@ const SignUp = ({ dark }) => {
         default:
           console.error("Signup failed", error);
           toast.error(error.message || "Unable to create account");
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleGoogleSignUp = async () => {
-    try {
-      if (!(await validateReferralCode())) {
-        toast.error("That referral code is not active. Check it and try again, or leave it blank.");
-        return;
-      }
-      setIsLoading(true);
-      const result = await signInWithPopup(auth, provider);
-      const userSnap = await getDoc(doc(db, "users", result.user.uid));
-      const existingData = userSnap.exists() ? userSnap.data() : {};
-      const existingPhoto = existingData.photo || existingData.avatar || existingData.photoThumb || existingData.photoURL;
-      await createUserDoc(result.user.uid, {
-        firstName: result.user.displayName?.trim().split(/\s+/)[0] || "",
-        lastName: result.user.displayName?.trim().split(/\s+/).slice(1).join(" ") || "",
-        name: result.user.displayName || "",
-        displayName: result.user.displayName || "",
-        email: result.user.email || "",
-        photo: existingPhoto || result.user.photoURL || "",
-        photoURL: existingPhoto || result.user.photoURL || "",
-        photoThumb: existingData.photoThumb || existingPhoto || result.user.photoURL || "",
-        provider: "google",
-        premium: false,
-      }, !userSnap.exists());
-
-      if (!userSnap.exists()) {
-        await attributeWebSignup(result.user, {
-          displayName: result.user.displayName || "",
-          username: result.user.displayName || "",
-          email: result.user.email || "",
-        });
-      }
-
-      toast.success("Google sign-up successful");
-      if (!result.user.providerData.some((entry) => entry.providerId === "password")) {
-        setPasswordSetupUser(result.user);
-        return;
-      }
-      navigate("/complete-profile", { state: { from: returnLocation } });
-    } catch (error) {
-      if (error.code === "auth/popup-closed-by-user" || error.code === "auth/cancelled-popup-request") {
-        toast.error("Google popup closed");
-      } else if (error.code === "auth/account-exists-with-different-credential") {
-        toast.error("An account already exists with this email. Please log in using your password.");
-      } else {
-        toast.error("Google sign-up failed");
       }
     } finally {
       setIsLoading(false);
@@ -518,25 +458,6 @@ const SignUp = ({ dark }) => {
             </button>
           </form>
 
-          <div className="flex items-center gap-4 my-8">
-            <div className={`flex-1 h-px ${dark ? "bg-slate-700" : "bg-gray-200"}`}></div>
-            <span className={`text-sm font-medium ${dark ? "text-slate-400" : "text-gray-400"}`}>or</span>
-            <div className={`flex-1 h-px ${dark ? "bg-slate-700" : "bg-gray-200"}`}></div>
-          </div>
-
-          <button
-            onClick={handleGoogleSignUp}
-            disabled={isLoading}
-            className={`w-full py-3.5 rounded-xl border-2 flex items-center justify-center gap-3 text-[15px] font-bold transition-all ${
-              dark
-                ? "bg-transparent border-slate-700 hover:bg-slate-800 text-white"
-                : "bg-transparent border-gray-200 hover:bg-gray-50 text-slate-800"
-            } ${isLoading ? "opacity-70 cursor-not-allowed" : "active:scale-[0.98]"}`}
-          >
-            <img src={Images.google_logo} alt="Google" className="w-5 h-5" />
-            Continue with Google
-          </button>
-
           <p className={`text-center text-sm font-medium mt-8 ${dark ? "text-slate-300" : "text-slate-600"}`}>
             Already have an account?{" "}
             <Link to="/login" state={{ from: returnLocation }} className="font-bold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300">
@@ -552,21 +473,6 @@ const SignUp = ({ dark }) => {
           </div>
         </div>
       </div>
-      {passwordSetupUser ? (
-        <GoogleMobilePasswordModal
-          user={passwordSetupUser}
-          dark={dark}
-          onComplete={() => {
-            setPasswordSetupUser(null);
-            navigate("/complete-profile", { state: { from: returnLocation } });
-          }}
-          onCancel={() => {
-            setPasswordSetupUser(null);
-            toast.info("You can set a password later by signing in with Google again.");
-            navigate("/complete-profile", { state: { from: returnLocation } });
-          }}
-        />
-      ) : null}
     </div>
   );
 };

@@ -12,7 +12,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 
-import { onAuthStateChanged } from "firebase/auth";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 import {ToastContainer} from 'react-toastify'
 import { requestNotificationPermission } from "./firebaseMessaging";
 import { attributePendingWebReferral, captureWebReferral, getPendingReferral } from "./services/referrals";
@@ -189,6 +189,27 @@ const App = () => {
   const unsubscribe = onAuthStateChanged(
     auth,
     async (user) => {
+      if (user && !user.emailVerified) {
+        try {
+          await user.reload();
+        } catch (reloadError) {
+          console.log("Could not refresh verification status:", reloadError);
+        }
+      }
+
+      if (user && !user.emailVerified) {
+        setCurrentUser(null);
+        setLoadingRole(false);
+
+        if (unsubRole) unsubRole();
+
+        await signOut(auth).catch((signOutError) => {
+          console.error("Unable to sign out unverified session", signOutError);
+        });
+
+        return;
+      }
+
       setCurrentUser(user);
 
       if (!user) {

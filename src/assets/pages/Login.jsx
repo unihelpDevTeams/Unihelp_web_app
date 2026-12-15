@@ -71,27 +71,21 @@ const Login = ({ dark }) => {
     try {
       setIsLoading(true);
       const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
-      
-      // We are disabling the strict email verification check here
-      // so users can login immediately without being forced to
-      // use the "forgot password" flow if they missed the email.
-      /*
+
       if (!credential.user.emailVerified) {
+        let message = "Please verify your email before logging in. Check your inbox for the verification link.";
         try {
           await sendEmailVerification(credential.user);
-          toast.success("A verification link has been sent to your email. Please verify before logging in.");
+          message = "We sent a verification link to your email. Verify it, then log in.";
         } catch (verifyErr) {
-          if (verifyErr.code === 'auth/too-many-requests') {
-            toast.error("Too many attempts. Please check your inbox for an existing verification link.");
-          } else {
-            toast.error("Please verify your email before logging in. Check your inbox.");
+          if (verifyErr.code === "auth/too-many-requests") {
+            message = "Too many attempts. Please check your inbox for the verification link we already sent.";
           }
         }
+        toast.info(message);
         await signOut(auth);
-        setIsLoading(false);
         return;
       }
-      */
 
       const role = await getUserRole(credential.user.uid);
 

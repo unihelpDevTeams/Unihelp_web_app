@@ -149,7 +149,10 @@ const SignUp = ({ dark }) => {
         username: fullName.trim(),
         email: email.trim().toLowerCase(),
       });
-      await sendEmailVerification(credential.user);
+      const token = await credential.user.getIdToken();
+      const apiUrl = (import.meta.env.VITE_API_URL || "https://unihelp-backend-dg0o.onrender.com").replace(/\/$/, "");
+      const verificationResponse = await fetch(`${apiUrl}/api/verification/send`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      if (!verificationResponse.ok) throw new Error("Account created, but the verification email could not be delivered.");
       await signOut(auth);
 
       toast.success("Account created! Please check your email to verify before logging in.");

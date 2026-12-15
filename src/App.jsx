@@ -48,6 +48,7 @@ import SmartTimetableBuilder from "./assets/pages/SmartTimetableBuilder";
 import Announcements from "./assets/pages/Announcements";
 import CBTPracticePage from "./assets/pages/CBTPracticePage";
 import NotFound from "./assets/pages/NotFound";
+import VerifyEmail from "./assets/pages/VerifyEmail";
 
 /* ================= LAYOUTS ================= */
 
@@ -300,6 +301,7 @@ const App = () => {
           <Route path="/login"  element={currentUser ? <Navigate to="/" replace /> : <Login dark={dark} />}/>
           <Route path="/register" element={ currentUser ? <Navigate to="/" replace /> : <Signup dark={dark} /> }/>
           <Route path="/reset-password" element={ currentUser ? <Navigate to="/" replace /> : <ResetPassword dark={dark} /> }/>
+          <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/complete-profile" element={ currentUser ? <CompleteProfile dark={dark} /> : <Navigate to="/login" replace /> }/>
           <Route path="/messages" element={ <ProtectedRoute> <CommunityHub dark={dark} /> </ProtectedRoute> } />
           <Route path="/community" element={ <ProtectedRoute> <CommunityHub dark={dark} /> </ProtectedRoute> } />

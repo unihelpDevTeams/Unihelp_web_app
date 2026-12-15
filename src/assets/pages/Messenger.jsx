@@ -16,6 +16,7 @@ import {
   setDoc,
   startAfter,
   updateDoc,
+  runTransaction,
   where,
 } from "firebase/firestore";
 import {
@@ -37,6 +38,7 @@ import {
   MoreVertical,
   Pause,
   Paperclip,
+  Pin,
   Pencil,
   Play,
   Plus,
@@ -698,6 +700,7 @@ const MessageRow = memo(function MessageRow({
   const menuItems = [
     { label: "Reply", icon: Reply, show: true, run: () => api.reply(message) },
     { label: "Copy text", icon: Copy, show: !!message.text, run: () => api.copy(message) },
+    { label: message.pinned ? "Unpin" : "Pin", icon: Pin, show: !message.deleted, run: () => api.togglePin(message) },
     { label: "See who reacted", icon: Eye, show: reactionList.length > 0, run: () => api.openReactions(message.id) },
     { label: "Edit", icon: Pencil, show: mine && editable, run: () => setEditing(true) },
     { label: "Delete", icon: Trash2, show: mine && deletable, run: () => api.requestDelete(message), danger: true },
@@ -2056,6 +2059,28 @@ export default function Messenger({ dark = false, onActiveChatChange }) {
     await openUser({ id: otherUid, ...getFriendProfile(friend) });
   };
 
+  const togglePinMessage = async (message) => {
+    if (!activeId || !message?.id || !user?.uid) return;
+    const conversationRef = doc(db, "conversations", activeId);
+    const messageRef = doc(db, "conversations", activeId, "messages", message.id);
+    try {
+      await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(conversationRef);
+        const data = snapshot.data() || {};
+        const pinned = Array.isArray(data.pinnedMessageIds) ? data.pinnedMessageIds : [];
+        if (pinned.includes(message.id)) {
+          transaction.update(conversationRef, { pinnedMessageIds: pinned.filter((id) => id !== message.id), pinnedUpdatedAt: serverTimestamp() });
+          transaction.update(messageRef, { pinned: false, pinnedAt: deleteField(), pinnedBy: deleteField() });
+        } else {
+          if (pinned.length >= 3) throw new Error("You can pin a maximum of 3 messages per chat.");
+          transaction.update(conversationRef, { pinnedMessageIds: [...pinned, message.id], pinnedUpdatedAt: serverTimestamp() });
+          transaction.update(messageRef, { pinned: true, pinnedAt: serverTimestamp(), pinnedBy: user.uid });
+        }
+      });
+      setNotice(message.pinned ? "Message unpinned" : "Message pinned");
+    } catch (error) { setNotice(error.message || "Could not update pinned message."); }
+  };
+
   // Stable handler bag so memoised rows are never re-rendered by parent state changes.
   const apiRef = useRef({});
   apiRef.current = {
@@ -2064,6 +2089,7 @@ export default function Messenger({ dark = false, onActiveChatChange }) {
     copy: copyMessage,
     saveEdit: saveEditMessage,
     requestDelete: (message) => setPendingDelete(message),
+    togglePin: togglePinMessage,
     openReactions: (id) => setReactionViewerId(id),
     jumpTo: jumpToMessage,
   };
@@ -2074,6 +2100,7 @@ export default function Messenger({ dark = false, onActiveChatChange }) {
       copy: (...a) => apiRef.current.copy(...a),
       saveEdit: (...a) => apiRef.current.saveEdit(...a),
       requestDelete: (...a) => apiRef.current.requestDelete(...a),
+      togglePin: (...a) => apiRef.current.togglePin(...a),
       openReactions: (...a) => apiRef.current.openReactions(...a),
       jumpTo: (...a) => apiRef.current.jumpTo(...a),
       openLightbox: (item) => {

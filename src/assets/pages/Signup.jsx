@@ -151,8 +151,22 @@ const SignUp = ({ dark }) => {
       });
       const token = await credential.user.getIdToken();
       const apiUrl = (import.meta.env.VITE_API_URL || "https://unihelp-backend-dg0o.onrender.com").replace(/\/$/, "");
-      const verificationResponse = await fetch(`${apiUrl}/api/verification/send`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
-      if (!verificationResponse.ok) throw new Error("Account created, but the verification email could not be delivered.");
+      let verificationSent = false;
+      try {
+        const verificationResponse = await fetch(`${apiUrl}/api/auth/send-verification`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+        if (verificationResponse.ok) verificationSent = true;
+      } catch (verificationError) {
+        console.warn("[Signup] Brevo verification request failed, falling back to Firebase email", verificationError?.message || verificationError);
+      }
+      if (!verificationSent) {
+        try {
+          await sendEmailVerification(credential.user);
+          verificationSent = true;
+        } catch (fallbackError) {
+          console.error("[Signup] Firebase verification fallback failed", fallbackError);
+        }
+      }
+      if (!verificationSent) throw new Error("Account created, but the verification email could not be delivered.");
       await signOut(auth);
 
       toast.success("Account created! Please check your email to verify before logging in.");

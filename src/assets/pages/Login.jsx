@@ -74,12 +74,27 @@ const Login = ({ dark }) => {
 
       if (!credential.user.emailVerified) {
         let message = "Please verify your email before logging in. Check your inbox for the verification link.";
+        let sent = false;
         try {
-          await sendEmailVerification(credential.user);
-          message = "We sent a verification link to your email. Verify it, then log in.";
-        } catch (verifyErr) {
-          if (verifyErr.code === "auth/too-many-requests") {
-            message = "Too many attempts. Please check your inbox for the verification link we already sent.";
+          const token = await credential.user.getIdToken();
+          const apiUrl = (import.meta.env.VITE_API_URL || "https://unihelp-backend-dg0o.onrender.com").replace(/\/$/, "");
+          const response = await fetch(`${apiUrl}/api/auth/send-verification`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+          if (response.ok) {
+            sent = true;
+            message = "We sent a verification link to your email. Verify it, then log in.";
+          }
+        } catch (backendErr) {
+          console.warn("[Login] Brevo verification request failed, falling back to Firebase email", backendErr?.message || backendErr);
+        }
+        if (!sent) {
+          try {
+            await sendEmailVerification(credential.user);
+            sent = true;
+            message = "We sent a verification link to your email. Verify it, then log in.";
+          } catch (verifyErr) {
+            if (verifyErr.code === "auth/too-many-requests") {
+              message = "Too many attempts. Please check your inbox for the verification link we already sent.";
+            }
           }
         }
         toast.info(message);
